@@ -1,6 +1,7 @@
 <?php
 
 use App\Livewire\CompanyCreate;
+use App\Livewire\CompanyIndex;
 use App\Livewire\ProjectEdit;
 use App\Livewire\UserCreate;
 use App\Models\Company;
@@ -32,6 +33,17 @@ test('administrators can create users with hashed passwords', function () {
         ->set('name', 'New user')->set('email', 'new@example.com')
         ->set('password', 'a-long-password')->call('save')->assertHasNoErrors();
     expect(Hash::check('a-long-password', User::where('email', 'new@example.com')->firstOrFail()->password))->toBeTrue();
+});
+
+test('moderators see only their assigned companies', function () {
+    Role::create(['name' => 'moderator']);
+    $moderator = User::factory()->create()->assignRole('moderator');
+    $assigned = Company::create(['name' => 'Assigned company']);
+    Company::create(['name' => 'Other company']);
+    $moderator->companies()->attach($assigned);
+
+    $this->actingAs($moderator);
+    Livewire::test(CompanyIndex::class)->assertSee('Assigned company')->assertDontSee('Other company');
 });
 
 test('only a project creator or administrator can edit it', function () {
