@@ -1,10 +1,12 @@
 # Multi-tenancy
 
-A Laravel application exploring database-per-tenant isolation for companies, users and projects. Each tenant has its own users, roles, companies and projects. The original application uses ULIDs for user IDs, Livewire for its screens and Spatie packages for tenant switching and roles.
+A small Laravel application for experimenting with a database per tenant. Users belong to companies, and projects belong to a company and have a creator. Each tenant has its own database, users and roles.
 
-## Run locally
+The application uses PHP 8.5, Laravel 13, Livewire and MySQL. Tenant switching and roles are handled by Spatie's multitenancy and permission packages. User IDs are ULIDs.
 
-Requirements: Docker with Compose. The commands below use the included PHP 8.5, MySQL 8.4 and Node 24 containers.
+## Getting started
+
+You will need Docker and Docker Compose.
 
 ```sh
 cp .env.example .env
@@ -13,41 +15,59 @@ docker compose exec app composer install
 docker compose exec app php artisan key:generate
 docker compose run --rm node npm ci
 docker compose run --rm node npm run build
+```
+
+Create the landlord tables, then provision two tenants:
+
+```sh
 docker compose exec app php artisan migrate --database=mysql --path=database/migrations/landlord --force
 docker compose exec app php artisan tenant:create tenant1 tenant1.localhost
 docker compose exec app php artisan tenant:create tenant2 tenant2.localhost
 ```
 
-Visit `http://tenant1.localhost:8088` and `http://tenant2.localhost:8088`. Use `APP_PORT` to change the host port, and set `APP_UID`/`APP_GID` if your local user is not 1000:1000. The sample environment and database root credentials are for local development only. Registration is open on each tenant host.
+The application is available at [tenant1.localhost:8088](http://tenant1.localhost:8088) and [tenant2.localhost:8088](http://tenant2.localhost:8088). Set `APP_PORT` to use a different port, or `APP_UID` and `APP_GID` if your local user does not use ID 1000.
 
-To populate both tenants with sample data, run:
+Registration is enabled on each tenant. To add sample companies, projects and an administrator to both databases:
 
 ```sh
 docker compose exec app php artisan tenants:artisan 'db:seed --force'
 ```
 
-The demo administrator is `john.doe@example.com` with password `password123`. Seed only disposable local databases. Admins can list and create users, and manage companies; moderators can list companies assigned to them. Project creators and admins can edit projects. The remaining unlinked CRUD components are placeholders; project creation and role assignment are not exposed in the UI.
+The sample administrator is `john.doe@example.com` / `password123`. Use the seed data and the credentials in `.env.example` only locally. Mail is logged by default; configure a mail transport to send password-reset messages.
 
-Email is written to the application log in the sample configuration. Configure a mail transport to send password-reset messages.
+## How tenancy works
 
-## Architecture and decisions
+The landlord database stores tenant names, hostnames and database names. The `mysql` connection points to that database; the `tenant` connection is used for application data.
 
-The `mysql` connection points to the landlord database, which maps a unique hostname to a tenant database. Requests resolve the hostname before starting the session; an unknown host returns 404. The `tenant` connection is the default for application data. Spatie's switch task selects the database and clears it after the request; tenant-aware jobs use the same switching mechanism. Sessions are bound to a tenant ID, and the permission cache uses a process-local array store that is cleared on each switch. This avoids sharing permission data between tenants at the cost of caching it only for the current process.
+For each request, middleware looks up the hostname and switches the tenant connection before the session starts. Unknown hosts return 404. Sessions carry the tenant ID, so a session from another tenant is invalidated. The permission cache uses an in-memory store and is cleared when the tenant changes. Tenant-aware jobs use the same database-switching task.
 
-Tenant provisioning validates the database identifier, creates a database, records the mapping and runs tenant migrations. It removes the newly created database if provisioning fails. The local MySQL account has database-creation privileges for this demonstration; a deployment should restrict provisioning credentials and trusted proxy/host configuration to its environment. Do not expose the development credentials or debug mode publicly.
+The `tenant:create` command validates its arguments, creates the database and runs its migrations. The local database account has permission to create databases. A deployment needs appropriately restricted provisioning credentials and trusted host and proxy settings.
 
-Landlord and tenant migrations are in `database/migrations/landlord` and `database/migrations/tenant`. The older root migrations remain for historical reference and are **not** the installation path. This is a fresh-install schema; there is no tested migration of existing application data from the original prototype. Back up and plan a data migration before using it with an existing database.
+Landlord and tenant migrations live in `database/migrations/landlord` and `database/migrations/tenant`. The older migrations in the root directory are retained from the original prototype and are not used in the setup above. **There is no tested migration path for data from the original schema.**
 
-## Checks
+## Current functionality
 
-Tests deliberately use separate databases named `landlord_test` and `tenant_test`. They recreate or clear test data; never point them at databases containing useful data. Create those databases once in the local MySQL container:
+- Administrators can list and create users, and list, create and edit companies.
+- Moderators can list companies assigned to them.
+- Project creators and administrators can edit projects.
+
+Project creation and role assignment are not exposed in the UI. Other unlinked CRUD components are still placeholders.
+
+## Tests and checks
+
+The tests use two dedicated MySQL databases, `landlord_test` and `tenant_test`, and clear their data. Create them once before running the suite:
 
 ```sh
 docker compose exec db mysql -uroot -plocal-password -e 'CREATE DATABASE IF NOT EXISTS landlord_test; CREATE DATABASE IF NOT EXISTS tenant_test;'
 docker compose exec app php artisan test
+```
+
+The suite covers authentication, tenant database separation, session binding, provisioning and management permissions. To run static analysis and dependency audits:
+
+```sh
 docker compose exec app vendor/bin/phpstan analyse --no-progress --memory-limit=512M
 docker compose exec app composer audit --locked
 docker compose run --rm node npm audit
 ```
 
-The feature tests exercise isolated tenant databases, unknown hosts, session binding, provisioning validation, authentication and management authorization. GitHub Actions runs the checks against MySQL as well as building the frontend.
+The same checks and the frontend build are configured in GitHub Actions.
