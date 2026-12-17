@@ -2,53 +2,55 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Tenant;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Throwable;
 
 class CreateTenant extends Command
 {
-    /**
-     * The name and signature of the console command.
-     *
-     * @var string
-     */
     protected $signature = 'tenant:create {name} {domain}';
 
-    /**
-     * The console command description.
-     *
-     * @var string
-     */
-    protected $description = 'Create a new tenant';
+    protected $description = 'Create and migrate a tenant database';
 
-    /**
-     * Execute the console command.
-     */
-    public function handle()
+    public function handle(): int
     {
         $name = $this->argument('name');
-        $domain = $this->argument('domain');
-        $database = 'tenant_' . strtolower($name);
+        $domain = strtolower($this->argument('domain'));
 
-        // Create the tenant database
-        DB::statement("CREATE DATABASE $database");
+        if (! preg_match('/\A[a-z][a-z0-9_]{0,55}\z/', $name)
+            || ! filter_var($domain, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
+            $this->error('Name must start with a lowercase letter and contain only lowercase letters, digits or underscores; domain must be a hostname.');
+            return self::FAILURE;
+        }
 
-        // Create the tenant
-        $tenant = Tenant::create([
-            'name' => $name,
-            'domain' => $domain,
-            'database' => $database,
-        ]);
+        $database = 'tenant_'.$name;
+        if (Tenant::query()->where('domain', $domain)->orWhere('database', $database)->exists()) {
+            $this->error('Tenant domain or database already exists.');
+            return self::FAILURE;
+        }
 
-        // Migrate the tenant's database
-        DB::connection('tenant')->setDatabaseName($database);
+        // The identifier is restricted above; SQL parameters cannot bind identifiers.
+        DB::connection('mysql')->statement("CREATE DATABASE `{$database}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+        $tenant = null;
 
-        $this->call('migrate', [
-            '--database' => 'tenant',
-            '--path' => 'database/migrations/tenant',
-        ]);
+        try {
+            $tenant = Tenant::create(compact('name', 'domain', 'database'));
+            $exitCode = $tenant->execute(fn () => $this->call('migrate', [
+                '--database' => 'tenant',
+                '--path' => 'database/migrations/tenant',
+                '--force' => true,
+            ]));
+            if ($exitCode !== self::SUCCESS) {
+                throw new \RuntimeException('Tenant migrations failed.');
+            }
+        } catch (Throwable $exception) {
+            $tenant?->delete();
+            DB::connection('mysql')->statement("DROP DATABASE `{$database}`");
+            throw $exception;
+        }
 
-        $this->info("Tenant $name created successfully with database $database.");
+        $this->info("Tenant {$name} created for {$domain}.");
+        return self::SUCCESS;
     }
 }

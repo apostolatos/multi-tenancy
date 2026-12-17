@@ -1,28 +1,44 @@
 <?php
 
+use App\Models\Company;
 use App\Models\Tenant;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Tests\TestCase;
+use Illuminate\Support\Str;
 
-uses(TestCase::class, RefreshDatabase::class);
+test('unknown tenant hosts are rejected', function () {
+    $this->get('http://unknown.localhost/login')->assertNotFound();
+});
 
-it('creates a tenant and switches database', function () {
-    // Create a new tenant
-    $response = $this->artisan('tenant:create', [
-        'name' => 'test_tenant',
-        'domain' => 'test_tenant.example.com',
-    ]);
+test('a session from another tenant is invalidated', function () {
+    $this->withSession(['tenant_id' => 'another-tenant', 'private_value' => 'secret'])
+        ->get('/login')
+        ->assertOk()
+        ->assertSessionMissing('private_value')
+        ->assertSessionHas('tenant_id', (string) Tenant::where('domain', 'localhost')->firstOrFail()->id);
+});
 
-    $this->assertEquals(0, $response);
+test('tenant databases contain separate company data', function () {
+    $name = 'test_'.strtolower(Str::random(12));
+    $domain = str_replace('_', '-', $name).'.localhost';
+    $database = 'tenant_'.$name;
+    $created = false;
+    Company::create(['name' => 'First tenant']);
 
-    // Check if tenant database was created
-    $tenant = Tenant::where('name', 'test_tenant')->first();
-    
-    $this->assertNotNull($tenant);
+    try {
+        $this->artisan('tenant:create', compact('name', 'domain'))->assertSuccessful();
+        $created = true;
+        $other = Tenant::where('domain', $domain)->firstOrFail();
+        expect($other->execute(fn () => Company::count()))->toBe(0);
+        expect(Company::count())->toBe(1);
+    } finally {
+        if ($created) {
+            Tenant::where('domain', $domain)->delete();
+            DB::connection('mysql')->statement("DROP DATABASE `{$database}`");
+        }
+    }
+});
 
-    // Test database switching
-    DB::connection('tenant')->setDatabaseName($tenant->database);
-
-    $this->assertEquals($tenant->database, DB::connection('tenant')->getDatabaseName());
+test('tenant names cannot contain SQL identifiers', function () {
+    $this->artisan('tenant:create', ['name' => 'bad-name', 'domain' => 'bad.localhost'])
+        ->assertFailed();
 });

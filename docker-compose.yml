@@ -1,48 +1,43 @@
-version: "3.7"
 services:
   app:
-    build:
-      args:
-        user: example-user
-        uid: 1000
-      context: ./
-      dockerfile: Dockerfile
-    image: example-app
-    container_name: example-app
-    restart: unless-stopped
-    working_dir: /var/www/
+    build: .
+    image: multi-tenancy-app
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    working_dir: /var/www
     volumes:
       - ./:/var/www
-    networks:
-      - network-example-app
+    depends_on:
+      db:
+        condition: service_healthy
   db:
-    image: mysql:8.0
-    ports:
-        - '${FORWARD_DB_PORT:-3306}:3306'
-    container_name: db-example-app
-    restart: unless-stopped
+    image: mysql:8.4
     environment:
-      MYSQL_DATABASE: ${DB_DATABASE}
-      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
-      MYSQL_PASSWORD: ${DB_PASSWORD}
-      MYSQL_USER: ${DB_USERNAME}
-      SERVICE_TAGS: dev
-      SERVICE_NAME: mysql
+      MYSQL_DATABASE: landlord
+      MYSQL_ROOT_PASSWORD: local-password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-plocal-password"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
     volumes:
-      - ./docker-compose/mysql:/docker-entrypoint-initdb.d
-    networks:
-      - network-example-app
+      - mysql-data:/var/lib/mysql
   nginx:
     image: nginx:alpine
-    container_name: nginx-example-app
-    restart: unless-stopped
     ports:
-      - 8000:80
+      - "${APP_PORT:-8088}:80"
+    volumes:
+      - ./:/var/www:ro
+      - ./docker-compose/nginx:/etc/nginx/conf.d:ro
+    depends_on:
+      - app
+  node:
+    image: node:24-alpine
+    profiles: [tools]
+    working_dir: /var/www
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    environment:
+      npm_config_cache: /tmp/npm-cache
     volumes:
       - ./:/var/www
-      - ./docker-compose/nginx:/etc/nginx/conf.d/
-    networks:
-      - network-example-app
-networks:
-  network-example-app:
-    driver: bridge
+volumes:
+  mysql-data:

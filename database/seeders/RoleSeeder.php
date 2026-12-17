@@ -14,13 +14,13 @@ class RoleSeeder extends Seeder
      */
     public function run(): void
     {
-        Role::create(['name' => 'Admin']);
-        Role::create(['name' => 'Moderator']);
+        Role::create(['name' => 'admin']);
+        Role::create(['name' => 'moderator']);
 
         $user = User::where('email', 'john.doe@example.com')->first();
 
         if ($user) {
-            $user->assignRole('Admin');
+            $user->assignRole('admin');
         } else {
             $this->command->info('User not found.');
         }

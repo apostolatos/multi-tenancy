@@ -32,6 +32,7 @@ test('email can be verified', function () {
     $response = $this->actingAs($user)->get($verificationUrl);
 
     Event::assertDispatched(Verified::class);
+    \App\Models\Tenant::where('domain', 'localhost')->firstOrFail()->makeCurrent();
     expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
     $response->assertRedirect(RouteServiceProvider::HOME.'?verified=1');
 });
@@ -49,5 +50,6 @@ test('email is not verified with invalid hash', function () {
 
     $this->actingAs($user)->get($verificationUrl);
 
+    \App\Models\Tenant::where('domain', 'localhost')->firstOrFail()->makeCurrent();
     expect($user->fresh()->hasVerifiedEmail())->toBeFalse();
 });

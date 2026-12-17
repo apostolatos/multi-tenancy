@@ -3,9 +3,10 @@
 namespace App\Http\Middleware;
 
 use Closure;
-use Spatie\Multitenancy\Models\Tenant;
+use App\Models\Tenant;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Spatie\Permission\PermissionRegistrar;
 
 class TenantDatabaseSwitcher
 {
@@ -16,13 +17,17 @@ class TenantDatabaseSwitcher
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $tenant = Tenant::current();
-        
-        if ($tenant) {
-            config()->set('database.connections.tenant.database', $tenant->database);
-            DB::connection('tenant')->reconnect();
-        }
+        Tenant::forgetCurrent();
+        $tenant = Tenant::query()->where('domain', $request->getHost())->first();
+        abort_unless($tenant, 404);
 
-        return $next($request);
+        $tenant->makeCurrent();
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        try {
+            return $next($request);
+        } finally {
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
+            Tenant::forgetCurrent();
+        }
     }
 }
