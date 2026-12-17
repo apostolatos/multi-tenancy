@@ -8,7 +8,7 @@
     <!-- Company listing -->
     <ul>
         @foreach($companies as $company)
-            <li>{{ $company->name }}</li>
+            <li>{{ $company->name }} @can('update', $company)<a href="{{ route('companies.edit', $company) }}">Edit</a>@endcan</li>
         @endforeach
     </ul>
 </section>

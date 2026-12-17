@@ -13,7 +13,7 @@ class CompanyPolicy
     public function view(User $user)
     {   
         // Admins can view all companies
-        if ($user->hasRole('admin')) {
+        if ($user->hasAnyRole(['admin', 'moderator'])) {
             return true;
         }
 

@@ -1,3 +1,6 @@
-<div>
-    {{-- Care about people's approval and you will be their prisoner. --}}
-</div>
+<form wire:submit="save" class="space-y-4 p-6">
+    <h1 class="text-xl">Edit company</h1>
+    <div><x-input-label for="name" value="Name" /><x-text-input id="name" wire:model="name" /><x-input-error :messages="$errors->get('name')" /></div>
+    <div><x-input-label for="description" value="Description" /><textarea id="description" wire:model="description"></textarea><x-input-error :messages="$errors->get('description')" /></div>
+    <x-primary-button>Save</x-primary-button>
+</form>
