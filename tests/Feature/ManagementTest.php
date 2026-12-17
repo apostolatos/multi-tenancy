@@ -1,6 +1,7 @@
 <?php
 
 use App\Livewire\CompanyCreate;
+use App\Livewire\CompanyEdit;
 use App\Livewire\CompanyIndex;
 use App\Livewire\ProjectEdit;
 use App\Livewire\UserCreate;
@@ -58,4 +59,18 @@ test('only a project creator or administrator can edit it', function () {
     Livewire::test(ProjectEdit::class, ['projectId' => (string) $project->id])
         ->set('name', 'Updated')->call('save')->assertHasNoErrors();
     expect($project->fresh()->name)->toBe('Updated');
+});
+
+
+test('company updates validate and save the shared company data', function () {
+    Role::create(['name' => 'admin']);
+    $admin = User::factory()->create()->assignRole('admin');
+    $company = Company::create(['name' => 'Original', 'description' => 'Before']);
+
+    $this->actingAs($admin);
+    Livewire::test(CompanyEdit::class, ['company' => $company])
+        ->set('name', '')->call('save')->assertHasErrors(['name' => 'required'])
+        ->set('name', 'Updated')->set('description', 'After')->call('save')->assertHasNoErrors();
+
+    $this->assertDatabaseHas('companies', ['id' => $company->id, 'name' => 'Updated', 'description' => 'After']);
 });
