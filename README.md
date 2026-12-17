@@ -45,7 +45,7 @@ The `tenant:create` command validates its arguments, creates the database and ru
 
 Landlord and tenant migrations live in `database/migrations/landlord` and `database/migrations/tenant`. The older migrations in the root directory are retained from the original prototype and are not used in the setup above. **There is no tested migration path for data from the original schema.**
 
-Company creation and editing use the same validated `CompanyData` DTO and rules, keeping the fields consistent across both forms.
+Company creation and editing use the same validated `CompanyData` DTO and rules, keeping the fields consistent across both forms. Project editing uses `ProjectData` for its validated fields.
 
 ## Current functionality
 

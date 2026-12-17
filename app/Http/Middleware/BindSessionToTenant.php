@@ -9,13 +9,15 @@ use Symfony\Component\HttpFoundation\Response;
 
 class BindSessionToTenant
 {
+    private const SESSION_TENANT_ID = 'tenant_id';
+
     public function handle(Request $request, Closure $next): Response
     {
         $id = (string) Tenant::current()->getKey();
-        if ($request->session()->get('tenant_id') !== $id) {
+        if ($request->session()->get(self::SESSION_TENANT_ID) !== $id) {
             $request->session()->invalidate();
             $request->session()->regenerateToken();
-            $request->session()->put('tenant_id', $id);
+            $request->session()->put(self::SESSION_TENANT_ID, $id);
         }
 
         return $next($request);

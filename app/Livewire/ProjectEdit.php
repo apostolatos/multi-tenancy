@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Data\ProjectData;
 use App\Models\Project;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Component;
@@ -9,7 +10,9 @@ use Livewire\Component;
 class ProjectEdit extends Component
 {
     public Project $project;
+
     public string $name = '';
+
     public string $description = '';
 
     public function mount(string $projectId): void
@@ -23,10 +26,8 @@ class ProjectEdit extends Component
     public function save(): void
     {
         Gate::authorize('update', $this->project);
-        $this->project->update($this->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
-        ]));
+        $data = ProjectData::fromValidated($this->validate(ProjectData::rules()));
+        $this->project->update($data->toArray());
         session()->flash('status', 'Project updated.');
     }
 
