@@ -6,7 +6,6 @@ use Closure;
 use App\Models\Tenant;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Spatie\Permission\PermissionRegistrar;
 
 class TenantDatabaseSwitcher
 {
@@ -22,11 +21,9 @@ class TenantDatabaseSwitcher
         abort_unless($tenant, 404);
 
         $tenant->makeCurrent();
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
         try {
             return $next($request);
         } finally {
-            app(PermissionRegistrar::class)->forgetCachedPermissions();
             Tenant::forgetCurrent();
         }
     }

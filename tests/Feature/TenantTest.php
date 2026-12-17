@@ -4,6 +4,8 @@ use App\Models\Company;
 use App\Models\Tenant;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\PermissionRegistrar;
 
 test('unknown tenant hosts are rejected', function () {
     $this->get('http://unknown.localhost/login')->assertNotFound();
@@ -23,13 +25,17 @@ test('tenant databases contain separate company data', function () {
     $database = 'tenant_'.$name;
     $created = false;
     Company::create(['name' => 'First tenant']);
+    Permission::create(['name' => 'private']);
+    expect(app(PermissionRegistrar::class)->getPermissions()->contains('name', 'private'))->toBeTrue();
 
     try {
         $this->artisan('tenant:create', compact('name', 'domain'))->assertSuccessful();
         $created = true;
         $other = Tenant::where('domain', $domain)->firstOrFail();
         expect($other->execute(fn () => Company::count()))->toBe(0);
+        expect($other->execute(fn () => app(PermissionRegistrar::class)->getPermissions()->contains('name', 'private')))->toBeFalse();
         expect(Company::count())->toBe(1);
+        expect(app(PermissionRegistrar::class)->getPermissions()->contains('name', 'private'))->toBeTrue();
     } finally {
         if ($created) {
             Tenant::where('domain', $domain)->delete();
